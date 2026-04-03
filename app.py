@@ -21,6 +21,17 @@ TELEGRAM_CHAT_ID = "-1003241078320"
 
 st.set_page_config(page_title="Karmalgoritma Mobil", page_icon="🚀", layout="centered")
 
+# --- WEB HİSSİNİ YOK ET (TAM EKRAN UYGULAMA MODU) ---
+hide_streamlit_style = """
+            <style>
+            #MainMenu {visibility: hidden;}
+            footer {visibility: hidden;}
+            header {visibility: hidden;}
+            .block-container {padding-top: 1rem; padding-bottom: 0rem;}
+            </style>
+            """
+st.markdown(hide_streamlit_style, unsafe_allow_html=True)
+
 # ==========================================
 # FONKSİYONLAR
 # ==========================================
@@ -177,61 +188,59 @@ if acik_islemler_ham:
 st.divider()
 
 # --- PANO / TABLOLAR BÖLÜMÜ ---
-st.markdown(f"### 🟢 Aktif {secili_piyasa} İşlemleri")
-if st.button("🔄 Tabloları Yenile"):
-    st.cache_data.clear()
-    st.rerun()
+@st.fragment(run_every=5)
+def canli_tablolari_goster():
+    # Canlı fiyatları ve veritabanını her 5 saniyede taze çek
+    guncel_okx = get_okx_prices()
+    guncel_data = fetch_trades(secili_piyasa)
+    acik_islem_listesi = [r for r in guncel_data if "KAPANDI" not in r.get("durum", "")]
+    kapali_islem_listesi = [r for r in guncel_data if "KAPANDI" in r.get("durum", "")]
+    
+    st.markdown(f"### 🟢 Aktif {secili_piyasa} İşlemleri")
+    
+    acik_tablo_verisi = []
+    for r in acik_islem_listesi:
+        durum = r.get("durum", "AÇIK")
+        if secili_piyasa == "FUTURE":
+            sembol_saf = r["sembol"].upper().replace("USDT", "")
+            fiyat = guncel_okx.get(sembol_saf)
+            giris = float(r["giris_fiyati"])
+            if fiyat and giris > 0:
+                kaldirac = float(r.get("kaldirac", 20.0))
+                if r["yon"] == "LONG": roe = (((fiyat - giris) / giris) * 100) * kaldirac
+                else: roe = (((giris - fiyat) / giris) * 100) * kaldirac
+                
+                durum = f"🟢 +%{roe:.2f}" if roe > 0 else f"🔴 %{roe:.2f}"
+                if roe == 0: durum = "⚪ %0.00"
 
-acik_tablo_verisi = []
-for r in acik_islemler_ham:
-    durum = r.get("durum", "AÇIK")
-    if secili_piyasa == "FUTURE":
-        sembol_saf = r["sembol"].upper().replace("USDT", "")
-        fiyat = okx_prices.get(sembol_saf)
-        giris = float(r["giris_fiyati"])
-        if fiyat and giris > 0:
-            kaldirac = float(r.get("kaldirac", 20.0))
-            if r["yon"] == "LONG": roe = (((fiyat - giris) / giris) * 100) * kaldirac
-            else: roe = (((giris - fiyat) / giris) * 100) * kaldirac
-            
-            durum = f"🟢 +%{roe:.2f}" if roe > 0 else f"🔴 %{roe:.2f}"
-            if roe == 0: durum = "⚪ %0.00"
+        acik_tablo_verisi.append({
+            "Sembol": f"{r['sembol']} ({r['yon']})",
+            "Giriş": r["giris_fiyati"],
+            "Durum/PnL": durum,
+            "TP / SL": f"{r.get('tp', 0)} / {r.get('sl', 0)}"
+        })
 
-    acik_tablo_verisi.append({
-        "Sembol": f"{r['sembol']} ({r['yon']})",
-        "Giriş": r["giris_fiyati"],
-        "Durum/PnL": durum,
-        "TP / SL": f"{r.get('tp', 0)} / {r.get('sl', 0)}"
-    })
+    if acik_tablo_verisi:
+        st.dataframe(pd.DataFrame(acik_tablo_verisi), use_container_width=True, hide_index=True)
+    else:
+        st.info("Açık işlem bulunmuyor.")
 
-if acik_tablo_verisi:
-    st.dataframe(pd.DataFrame(acik_tablo_verisi), use_container_width=True, hide_index=True)
-else:
-    st.info("Açık işlem bulunmuyor.")
+    st.markdown("### 📁 Kapanan İşlemler")
+    kapali_tablo_verisi = []
+    for r in kapali_islem_listesi[:10]:
+        durum = r.get("durum", "")
+        durum_emojili = f"🔴 {durum}" if "-" in durum else f"🟢 {durum}"
+        kapali_tablo_verisi.append({
+            "Sembol": f"{r['sembol']} ({r['yon']})",
+            "Giriş": r["giris_fiyati"],
+            "Sonuç": durum_emojili,
+            "Tarih": format_date(r.get("kapanis_zamani"))
+        })
 
-st.markdown("### 📁 Kapanan İşlemler")
-kapali_tablo_verisi = []
-for r in kapali_islemler_ham[:10]: # Son 10 işlemi göster (mobil performans için)
-    durum = r.get("durum", "")
-    durum_emojili = f"🔴 {durum}" if "-" in durum else f"🟢 {durum}"
-    kapali_tablo_verisi.append({
-        "Sembol": f"{r['sembol']} ({r['yon']})",
-        "Giriş": r["giris_fiyati"],
-        "Sonuç": durum_emojili,
-        "Tarih": format_date(r.get("kapanis_zamani"))
-    })
+    if kapali_tablo_verisi:
+        st.dataframe(pd.DataFrame(kapali_tablo_verisi), use_container_width=True, hide_index=True)
+    else:
+        st.info("Kapanmış işlem bulunmuyor.")
 
-if kapali_tablo_verisi:
-    st.dataframe(pd.DataFrame(kapali_tablo_verisi), use_container_width=True, hide_index=True)
-else:
-    st.info("Kapanmış işlem bulunmuyor.")
-    # --- WEB HİSSİNİ YOK ET (TAM EKRAN UYGULAMA MODU) ---
-hide_streamlit_style = """
-            <style>
-            #MainMenu {visibility: hidden;} /* Sağ üst menüyü gizler */
-            footer {visibility: hidden;} /* Made with Streamlit yazısını gizler */
-            header {visibility: hidden;} /* Üstteki renkli çizgiyi ve boşluğu gizler */
-            .block-container {padding-top: 1rem; padding-bottom: 0rem;} /* Üstten ve alttan gereksiz boşlukları siler */
-            </style>
-            """
-st.markdown(hide_streamlit_style, unsafe_allow_html=True)
+# Otomatik yenilenen bloğu ekrana basıyoruz
+canli_tablolari_goster()
