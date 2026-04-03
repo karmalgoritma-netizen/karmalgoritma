@@ -225,3 +225,13 @@ if kapali_tablo_verisi:
     st.dataframe(pd.DataFrame(kapali_tablo_verisi), use_container_width=True, hide_index=True)
 else:
     st.info("Kapanmış işlem bulunmuyor.")
+    # --- WEB HİSSİNİ YOK ET (TAM EKRAN UYGULAMA MODU) ---
+hide_streamlit_style = """
+            <style>
+            #MainMenu {visibility: hidden;} /* Sağ üst menüyü gizler */
+            footer {visibility: hidden;} /* Made with Streamlit yazısını gizler */
+            header {visibility: hidden;} /* Üstteki renkli çizgiyi ve boşluğu gizler */
+            .block-container {padding-top: 1rem; padding-bottom: 0rem;} /* Üstten ve alttan gereksiz boşlukları siler */
+            </style>
+            """
+st.markdown(hide_streamlit_style, unsafe_allow_html=True)
